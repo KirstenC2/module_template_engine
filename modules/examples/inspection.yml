@@ -1,0 +1,32 @@
+module:
+  name: "Inspection"
+  description: "巡检单模块"
+  fields:
+    - name: "id"
+      type: "int"
+      required: true
+      primary_key: true
+    - name: "title"
+      type: "str"
+      required: true
+      max_length: 100
+    - name: "description"
+      type: "str"
+      required: false
+      max_length: 500
+    - name: "inspector"
+      type: "str"
+      required: true
+      max_length: 50
+    - name: "inspection_date"
+      type: "datetime"
+      required: true
+    - name: "status"
+      type: "str"
+      required: true
+      enum: ["pending", "in_progress", "completed", "cancelled"]
+    - name: "result"
+      type: "str"
+      required: false
+      max_length: 1000
+  generate_service: true
