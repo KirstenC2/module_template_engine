@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多模块生成器</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <h1>多模块生成器</h1>
+    
+    <div class="container">
+        <div class="panel">
+            <div class="module-header">
+                <h2>模块配置</h2>
+                <span class="module-count" id="moduleCount">1 个模块</span>
+            </div>
+            
+            <div class="module-tabs" id="moduleTabs"></div>
+            <div class="module-inputs">
+                <div class="input-group">
+                    <label for="moduleNameInput">模块名称（英文）：</label>
+                    <input type="text" id="moduleNameInput" placeholder="例如：user" value="user">
+                </div>
+                <div class="input-group">
+                    <label for="moduleDisplayNameInput">显示名称（中文）：</label>
+                    <input type="text" id="moduleDisplayNameInput" placeholder="例如：用户模块" value="用户模块">
+                </div>
+            </div>
+            
+            <textarea id="yamlInput" placeholder="请输入YAML配置..."># 示例用户模块配置
+                module: user
+                fields:
+                  id:
+                    type: string
+                    required: true
+                    primary: true
+                  name:
+                    type: string
+                    required: true
+                    maxLength: 100
+                  email:
+                    type: string
+                    required: true
+                    unique: true
+                  age:
+                    type: number
+                    min: 0
+                  createdAt:
+                    type: date
+                    default: now
+                methods:
+                  - name: findByEmail
+                    parameters:
+                      - name: email
+                        type: string
+                    returns: Promise&lt;User&gt;</textarea>
+            
+            <div class="button-group">
+                <button id="addModuleBtn">添加模块</button>
+                <button id="generateBtn">生成所有模块</button>
+                <button id="downloadBtn" class="download">下载项目</button>
+            </div>
+            
+            <div id="statusMessage" class="status"></div>
+            
+            <div class="instructions">
+                <h3>使用说明：</h3>
+                <p>1. 在左侧输入YAML配置，定义模块结构</p>
+                <p>2. 点击"添加模块"按钮创建多个模块配置</p>
+                <p>3. 点击"生成所有模块"按钮预览代码</p>
+                <p>4. 点击"下载项目"按钮下载完整项目ZIP文件</p>
+                <p>5. 点击模块标签可以切换不同模块的配置</p>
+            </div>
+        </div>
+        
+        <div class="panel">
+            <h2>生成结果</h2>
+            
+            <div class="tab-container">
+                <div class="tabs">
+                    <div class="tab active" data-tab="preview">代码预览</div>
+                    <div class="tab" data-tab="structure">项目结构</div>
+                </div>
+                
+                <div id="previewTab" class="tab-content active">
+                    <div class="output" id="output"></div>
+                </div>
+                
+                <div id="structureTab" class="tab-content">
+                    <div class="file-tree" id="fileTree"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // 导入模块
+        import { 
+            modules, 
+            initModules, 
+            renderModuleTabs, 
+            updateModuleCount, 
+            switchModule, 
+            deleteModule, 
+            addNewModule, 
+            saveCurrentModuleYaml 
+        } from './modules/moduleManager.js';
+        
+        import { generateAllModules, generateProjectStructure } from './modules/codeGenerator.js';
+        
+        import { downloadProject } from './modules/fileExporter.js';
+        
+        import { showStatus } from './modules/utils.js';
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initModules();
+            renderModuleTabs();
+            updateModuleCount();
+            setupEventListeners();
+        });
+
+        // 设置事件监听器
+        function setupEventListeners() {
+            // 添加模块按钮
+            document.getElementById('addModuleBtn').addEventListener('click', function() {
+                addNewModule();
+                renderModuleTabs();
+                updateModuleCount();
+                showStatus(`已添加新模块: module${modules.count}`, 'success');
+            });
+
+            // 生成按钮
+            document.getElementById('generateBtn').addEventListener('click', handleGenerate);
+
+            // 下载按钮
+            document.getElementById('downloadBtn').addEventListener('click', handleDownload);
+
+            // 标签页切换
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.addEventListener('click', handleTabSwitch);
+            });
+        }
+
+        // 处理生成操作
+        function handleGenerate() {
+            saveCurrentModuleYaml();
+            
+            const outputElement = document.getElementById('output');
+            const fileTreeElement = document.getElementById('fileTree');
+            
+            try {
+                const result = generateAllModules();
+                
+                outputElement.textContent = result.codePreview;
+                fileTreeElement.innerHTML = generateProjectStructure(modules.data);
+                
+                showStatus('所有模块生成成功！现在可以下载完整项目。', 'success');
+            } catch (error) {
+                outputElement.textContent = '错误: ' + error.message;
+                showStatus('生成过程中出现错误: ' + error.message, 'error');
+            }
+        }
+
+        // 处理下载操作
+        function handleDownload() {
+            try {
+                downloadProject();
+                showStatus('项目下载成功！请解压ZIP文件到您的项目目录。', 'success');
+            } catch (error) {
+                showStatus('下载过程中出现错误: ' + error.message, 'error');
+            }
+        }
+
+        // 处理标签页切换
+        function handleTabSwitch(e) {
+            saveCurrentModuleYaml();
+            
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            
+            e.target.classList.add('active');
+            document.getElementById(e.target.dataset.tab + 'Tab').classList.add('active');
+        }
+
+        // 全局导出函数供HTML使用
+        window.switchModule = switchModule;
+        window.deleteModule = deleteModule;
+    </script>
+</body>
+</html>

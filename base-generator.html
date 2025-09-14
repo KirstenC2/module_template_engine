@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多模块生成器</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background-color: #f5f5f5;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 900px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+        .panel {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #2c3e50;
+        }
+        h2 {
+            margin-bottom: 15px;
+            color: #3498db;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        textarea {
+            width: 100%;
+            height: 400px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            resize: vertical;
+        }
+        button {
+            padding: 12px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        button.download {
+            background-color: #27ae60;
+        }
+        button.download:hover {
+            background-color: #219653;
+        }
+        button.delete {
+            background-color: #e74c3c;
+        }
+        button.delete:hover {
+            background-color: #c0392b;
+        }
+        .output {
+            height: 400px;
+            overflow: auto;
+            background-color: #f8f9fa;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            white-space: pre-wrap;
+        }
+        .file-tree {
+            margin-top: 20px;
+        }
+        .file-tree ul {
+            list-style-type: none;
+            padding-left: 20px;
+        }
+        .file-tree li {
+            padding: 5px 0;
+        }
+        .file-tree .folder {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .file-tree .file {
+            color: #7f8c8d;
+        }
+        .instructions {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f9f9f9;
+            border-left: 4px solid #3498db;
+            font-size: 14px;
+        }
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .button-group button {
+            flex: 1;
+        }
+        .tab-container {
+            margin-top: 20px;
+        }
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid #ddd;
+            margin-bottom: 10px;
+        }
+        .tab {
+            padding: 8px 15px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            border-bottom: none;
+            border-radius: 4px 4px 0 0;
+            background-color: #f8f9fa;
+            margin-right: 5px;
+        }
+        .tab.active {
+            background-color: white;
+            border-color: #ddd;
+            border-bottom-color: white;
+            margin-bottom: -1px;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        .status {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 4px;
+            text-align: center;
+            display: none;
+        }
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            display: block;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            display: block;
+        }
+        .module-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .module-tab {
+            padding: 8px 15px;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+        }
+        .module-tab.active {
+            background-color: #3498db;
+            color: white;
+        }
+        .module-tab .close {
+            margin-left: 8px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        .module-tab .close:hover {
+            color: #e74c3c;
+        }
+        .module-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .module-count {
+            font-size: 14px;
+            color: #6c757d;
+        }
+    </style>
+</head>
+<body>
+    <h1>多模块生成器</h1>
+    
+    <div class="container">
+        <div class="panel">
+            <div class="module-header">
+                <h2>模块配置</h2>
+                <span class="module-count" id="moduleCount">1 个模块</span>
+            </div>
+            
+            <div class="module-tabs" id="moduleTabs">
+                <!-- 模块标签将通过JS动态生成 -->
+            </div>
+            
+            <textarea id="yamlInput" placeholder="请输入YAML配置..."># 示例用户模块配置
+module: user
+fields:
+  id:
+    type: string
+    required: true
+    primary: true
+  name:
+    type: string
+    required: true
+    maxLength: 100
+  email:
+    type: string
+    required: true
+    unique: true
+  age:
+    type: number
+    min: 0
+  createdAt:
+    type: date
+    default: now
+methods:
+  - name: findByEmail
+    parameters:
+      - name: email
+        type: string
+    returns: Promise&lt;User&gt;</textarea>
+            
+            <div class="button-group">
+                <button id="addModuleBtn">添加模块</button>
+                <button id="generateBtn">生成所有模块</button>
+                <button id="downloadBtn" class="download">下载项目</button>
+            </div>
+            
+            <div id="statusMessage" class="status"></div>
+            
+            <div class="instructions">
+                <h3>使用说明：</h3>
+                <p>1. 在左侧输入YAML配置，定义模块结构</p>
+                <p>2. 点击"添加模块"按钮创建多个模块配置</p>
+                <p>3. 点击"生成所有模块"按钮预览代码</p>
+                <p>4. 点击"下载项目"按钮下载完整项目ZIP文件</p>
+                <p>5. 点击模块标签可以切换不同模块的配置</p>
+            </div>
+        </div>
+        
+        <div class="panel">
+            <h2>生成结果</h2>
+            
+            <div class="tab-container">
+                <div class="tabs">
+                    <div class="tab active" data-tab="preview">代码预览</div>
+                    <div class="tab" data-tab="structure">项目结构</div>
+                </div>
+                
+                <div id="previewTab" class="tab-content active">
+                    <div class="output" id="output"></div>
+                </div>
+                
+                <div id="structureTab" class="tab-content">
+                    <div class="file-tree" id="fileTree"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 全局变量存储所有模块的配置和生成的代码
+        let modules = {
+            count: 1,
+            activeModule: 'module1',
+            data: {
+                module1: {
+                    name: 'user',
+                    yaml: `# 示例用户模块配置
+module: user
+fields:
+  id:
+    type: string
+    required: true
+    primary: true
+  name:
+    type: string
+    required: true
+    maxLength: 100
+  email:
+    type: string
+    required: true
+    unique: true
+  age:
+    type: number
+    min: 0
+  createdAt:
+    type: date
+    default: now
+methods:
+  - name: findByEmail
+    parameters:
+      - name: email
+        type: string
+    returns: Promise&lt;User&gt;`,
+                    generatedCode: {}
+                }
+            }
+        };
+        
+        // 初始化页面
+        document.addEventListener('DOMContentLoaded', function() {
+            renderModuleTabs();
+            updateModuleCount();
+        });
+        
+        // 渲染模块标签
+        function renderModuleTabs() {
+            const moduleTabs = document.getElementById('moduleTabs');
+            moduleTabs.innerHTML = '';
+            
+            for (const key in modules.data) {
+                if (modules.data.hasOwnProperty(key)) {
+                    const module = modules.data[key];
+                    const isActive = modules.activeModule === key;
+                    
+                    const tab = document.createElement('div');
+                    tab.className = `module-tab ${isActive ? 'active' : ''}`;
+                    tab.innerHTML = `
+                        ${module.name}
+                        <span class="close" data-module="${key}">×</span>
+                    `;
+                    
+                    tab.addEventListener('click', (e) => {
+                        if (!e.target.classList.contains('close')) {
+                            switchModule(key);
+                        }
+                    });
+                    
+                    moduleTabs.appendChild(tab);
+                }
+            }
+            
+            // 添加关闭按钮事件
+            document.querySelectorAll('.module-tab .close').forEach(closeBtn => {
+                closeBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const moduleKey = closeBtn.dataset.module;
+                    deleteModule(moduleKey);
+                });
+            });
+            
+            // 更新文本区域内容
+            if (modules.activeModule && modules.data[modules.activeModule]) {
+                document.getElementById('yamlInput').value = modules.data[modules.activeModule].yaml;
+            }
+        }
+        
+        // 切换模块
+        function switchModule(moduleKey) {
+            modules.activeModule = moduleKey;
+            renderModuleTabs();
+        }
+        
+        // 删除模块
+        function deleteModule(moduleKey) {
+            if (Object.keys(modules.data).length <= 1) {
+                showStatus('至少需要保留一个模块', 'error');
+                return;
+            }
+            
+            delete modules.data[moduleKey];
+            
+            // 切换到另一个模块
+            const remainingKeys = Object.keys(modules.data);
+            modules.activeModule = remainingKeys[0];
+            
+            renderModuleTabs();
+            updateModuleCount();
+            showStatus('模块已删除', 'success');
+        }
+        
+        // 更新模块计数
+        function updateModuleCount() {
+            document.getElementById('moduleCount').textContent = 
+                `${Object.keys(modules.data).length} 个模块`;
+        }
+        
+        // 添加新模块
+        document.getElementById('addModuleBtn').addEventListener('click', function() {
+            const newModuleId = `module${++modules.count}`;
+            const newModuleName = `module${modules.count}`;
+            
+            modules.data[newModuleId] = {
+                name: newModuleName,
+                yaml: `# ${newModuleName} 模块配置
+module: ${newModuleName}
+fields:
+  id:
+    type: string
+    required: true
+    primary: true
+  name:
+    type: string
+    required: true
+  createdAt:
+    type: date
+    default: now`,
+                generatedCode: {}
+            };
+            
+            modules.activeModule = newModuleId;
+            renderModuleTabs();
+            updateModuleCount();
+            showStatus(`已添加新模块: ${newModuleName}`, 'success');
+        });
+        
+        // 保存当前模块的YAML配置
+        function saveCurrentModuleYaml() {
+            if (modules.activeModule && modules.data[modules.activeModule]) {
+                modules.data[modules.activeModule].yaml = 
+                    document.getElementById('yamlInput').value;
+            }
+        }
+        
+        // 切换标签页
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                // 保存当前YAML内容
+                saveCurrentModuleYaml();
+                
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                
+                tab.classList.add('active');
+                document.getElementById(tab.dataset.tab + 'Tab').classList.add('active');
+            });
+        });
+        
+        // 生成按钮事件
+        document.getElementById('generateBtn').addEventListener('click', function() {
+            // 保存当前YAML内容
+            saveCurrentModuleYaml();
+            
+            const outputElement = document.getElementById('output');
+            const fileTreeElement = document.getElementById('fileTree');
+            
+            try {
+                // 为所有模块生成代码
+                let allCodePreview = '';
+                let allFiles = {};
+                
+                for (const key in modules.data) {
+                    if (modules.data.hasOwnProperty(key)) {
+                        const module = modules.data[key];
+                        const result = generateModuleFromYaml(module.yaml);
+                        
+                        module.generatedCode = result.files;
+                        allCodePreview += `// ===== ${module.name} 模块 =====\n\n`;
+                        allCodePreview += result.codePreview + '\n\n';
+                        
+                        // 合并所有文件
+                        Object.assign(allFiles, result.files);
+                    }
+                }
+                
+                // 添加项目入口文件
+                const mainIndexCode = generateMainIndexCode();
+                allFiles['src/index.js'] = mainIndexCode;
+                allCodePreview += `// ===== 项目入口文件 =====\n\n${mainIndexCode}\n\n`;
+                
+                // 显示生成的代码
+                outputElement.textContent = allCodePreview;
+                
+                // 显示文件结构
+                fileTreeElement.innerHTML = generateProjectStructure(modules.data);
+                
+                showStatus('所有模块生成成功！现在可以下载完整项目。', 'success');
+            } catch (error) {
+                outputElement.textContent = '错误: ' + error.message;
+                showStatus('生成过程中出现错误: ' + error.message, 'error');
+            }
+        });
+        
+        // 下载按钮事件
+        document.getElementById('downloadBtn').addEventListener('click', function() {
+            // 检查是否有生成的代码
+            let hasGeneratedCode = false;
+            for (const key in modules.data) {
+                if (modules.data[key].generatedCode && 
+                    Object.keys(modules.data[key].generatedCode).length > 0) {
+                    hasGeneratedCode = true;
+                    break;
+                }
+            }
+            
+            if (!hasGeneratedCode) {
+                showStatus('请先生成模块再下载', 'error');
+                return;
+            }
+            
+            try {
+                // 创建ZIP文件
+                const zip = new JSZip();
+                const srcFolder = zip.folder('src');
+                const modulesFolder = srcFolder.folder('modules');
+                
+                // 添加所有模块文件到ZIP
+                for (const key in modules.data) {
+                    const module = modules.data[key];
+                    if (module.generatedCode) {
+                        for (const filePath in module.generatedCode) {
+                            if (filePath !== 'moduleName') {
+                                const fileContent = module.generatedCode[filePath];
+                                const relativePath = filePath.replace(`src/modules/${module.name}/`, '');
+                                modulesFolder.folder(module.name).file(relativePath, fileContent);
+                            }
+                        }
+                    }
+                }
+                
+                // 添加项目入口文件
+                srcFolder.file('index.js', generateMainIndexCode());
+                
+                // 添加package.json文件
+                zip.file('package.json', generatePackageJson());
+                
+                // 生成ZIP文件并提供下载
+                zip.generateAsync({type: 'blob'}).then(function(content) {
+                    saveAs(content, `node-modules-project.zip`);
+                    showStatus('项目下载成功！请解压ZIP文件到您的项目目录。', 'success');
+                });
+            } catch (error) {
+                showStatus('下载过程中出现错误: ' + error.message, 'error');
+            }
+        });
+        
+        // 生成项目入口文件
+        function generateMainIndexCode() {
+            let requires = '';
+            let exports = '';
+            
+            for (const key in modules.data) {
+                const moduleName = modules.data[key].name;
+                requires += `const ${moduleName} = require('./modules/${moduleName}');\n`;
+                exports += `  ${moduleName},\n`;
+            }
+            
+            return `${requires}
+module.exports = {
+${exports}};`;
+        }
+        
+        // 生成package.json
+        function generatePackageJson() {
+            return `{
+  "name": "generated-modules-project",
+  "version": "1.0.0",
+  "description": "Auto-generated Node.js modules project",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js"
+  },
+  "dependencies": {
+    "mongoose": "^6.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^2.0.0"
+  }
+}`;
+        }
+        
+        // 生成项目结构
+        function generateProjectStructure(modulesData) {
+            let structure = `
+                <ul>
+                    <li class="folder">src</li>
+                    <li>
+                        <ul>
+                            <li class="file">index.js</li>
+                            <li class="folder">modules</li>
+                            <li>
+                                <ul>`;
+            
+            for (const key in modulesData) {
+                const module = modulesData[key];
+                structure += `
+                                    <li class="folder">${module.name}</li>
+                                    <li>
+                                        <ul>
+                                            <li class="file">${module.name}.model.js</li>
+                                            <li class="file">${module.name}.entity.js</li>
+                                            <li class="file">${module.name}.repository.js</li>
+                                            <li class="file">${module.name}.service.js</li>
+                                            <li class="file">${module.name}.controller.js</li>
+                                            <li class="file">${module.name}.mapper.js</li>
+                                            <li class="file">index.js</li>
+                                        </ul>
+                                    </li>`;
+            }
+            
+            structure += `
+                                </ul>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="file">package.json</li>
+                </ul>`;
+            
+            return structure;
+        }
+        
+        // 显示状态消息
+        function showStatus(message, type) {
+            const statusElement = document.getElementById('statusMessage');
+            statusElement.textContent = message;
+            statusElement.className = 'status';
+            statusElement.classList.add(type);
+            
+            // 5秒后隐藏消息
+            setTimeout(() => {
+                statusElement.style.display = 'none';
+            }, 5000);
+        }
+        
+        // 模拟YAML解析和代码生成函数
+        function generateModuleFromYaml(yamlInput) {
+            // 在实际实现中，这里会使用YAML解析库如js-yaml
+            // 这里仅做演示，返回模拟数据
+            
+            // 假设我们已经解析了YAML
+            const moduleName = yamlInput.includes('module:') ? 
+                yamlInput.match(/module:\s*(\w+)/)[1] : 'example';
+            
+            // 生成各种文件内容
+            const modelCode = generateModelCode(moduleName);
+            const entityCode = generateEntityCode(moduleName);
+            const repositoryCode = generateRepositoryCode(moduleName);
+            const serviceCode = generateServiceCode(moduleName);
+            const controllerCode = generateControllerCode(moduleName);
+            const mapperCode = generateMapperCode(moduleName);
+            const indexCode = generateIndexCode(moduleName);
+            
+            // 组合预览代码
+            const codePreview = `// ${moduleName}.model.js\n${modelCode}\n\n// ${moduleName}.entity.js\n${entityCode}\n\n// ${moduleName}.repository.js\n${repositoryCode}\n\n// ${moduleName}.service.js\n${serviceCode}\n\n// ${moduleName}.controller.js\n${controllerCode}\n\n// ${moduleName}.mapper.js\n${mapperCode}`;
+            
+            // 返回所有文件内容，用于下载
+            const files = {
+                moduleName: moduleName,
+                [`src/modules/${moduleName}/${moduleName}.model.js`]: modelCode,
+                [`src/modules/${moduleName}/${moduleName}.entity.js`]: entityCode,
+                [`src/modules/${moduleName}/${moduleName}.repository.js`]: repositoryCode,
+                [`src/modules/${moduleName}/${moduleName}.service.js`]: serviceCode,
+                [`src/modules/${moduleName}/${moduleName}.controller.js`]: controllerCode,
+                [`src/modules/${moduleName}/${moduleName}.mapper.js`]: mapperCode,
+                [`src/modules/${moduleName}/index.js`]: indexCode
+            };
+            
+            return {
+                codePreview: codePreview,
+                files: files
+            };
+        }
+        
+        // 生成index.js文件
+        function generateIndexCode(moduleName) {
+            return `const ${capitalizeFirstLetter(moduleName)}Controller = require('./${moduleName}.controller');
+const ${capitalizeFirstLetter(moduleName)}Service = require('./${moduleName}.service');
+const ${capitalizeFirstLetter(moduleName)}Repository = require('./${moduleName}.repository');
+const ${capitalizeFirstLetter(moduleName)} = require('./${moduleName}.model');
+const ${capitalizeFirstLetter(moduleName)}Entity = require('./${moduleName}.entity');
+const ${capitalizeFirstLetter(moduleName)}Mapper = require('./${moduleName}.mapper');
+
+module.exports = {
+  ${capitalizeFirstLetter(moduleName)}Controller,
+  ${capitalizeFirstLetter(moduleName)}Service,
+  ${capitalizeFirstLetter(moduleName)}Repository,
+  ${capitalizeFirstLetter(moduleName)},
+  ${capitalizeFirstLetter(moduleName)}Entity,
+  ${capitalizeFirstLetter(moduleName)}Mapper
+};`;
+        }
+
+        // 以下是各种代码生成函数的模拟实现
+        function generateModelCode(moduleName) {
+            return `const mongoose = require('mongoose');
+
+const ${moduleName}Schema = new mongoose.Schema({
+  name: {
+    type: String,
+    required: true,
+    maxlength: 100
+  },
+  email: {
+    type: String,
+    required: true,
+    unique: true
+  },
+  age: {
+    type: Number,
+    min: 0
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+module.exports = mongoose.model('${capitalizeFirstLetter(moduleName)}', ${moduleName}Schema);`;
+        }
+
+        function generateEntityCode(moduleName) {
+            return `class ${capitalizeFirstLetter(moduleName)} {
+  constructor(id, name, email, age, createdAt) {
+    this.id = id;
+    this.name = name;
+    this.email = email;
+    this.age = age;
+    this.createdAt = createdAt;
+  }
+
+  isAdult() {
+    return this.age >= 18;
+  }
+}
+
+module.exports = ${capitalizeFirstLetter(moduleName)};`;
+        }
+
+        function generateRepositoryCode(moduleName) {
+            return `const ${capitalizeFirstLetter(moduleName)}Model = require('./${moduleName}.model');
+
+class ${capitalizeFirstLetter(moduleName)}Repository {
+  async findAll() {
+    return await ${capitalizeFirstLetter(moduleName)}Model.find();
+  }
+
+  async findById(id) {
+    return await ${capitalizeFirstLetter(moduleName)}Model.findById(id);
+  }
+
+  async create(${moduleName}Data) {
+    const ${moduleName} = new ${capitalizeFirstLetter(moduleName)}Model(${moduleName}Data);
+    return await ${moduleName}.save();
+  }
+
+  async update(id, ${moduleName}Data) {
+    return await ${capitalizeFirstLetter(moduleName)}Model.findByIdAndUpdate(id, ${moduleName}Data, { new: true });
+  }
+
+  async delete(id) {
+    return await ${capitalizeFirstLetter(moduleName)}Model.findByIdAndDelete(id);
+  }
+
+  async findByEmail(email) {
+    return await ${capitalizeFirstLetter(moduleName)}Model.findOne({ email });
+  }
+}
+
+module.exports = ${capitalizeFirstLetter(moduleName)}Repository;`;
+        }
+
+        function generateServiceCode(moduleName) {
+            return `const ${capitalizeFirstLetter(moduleName)}Repository = require('./${moduleName}.repository');
+const ${capitalizeFirstLetter(moduleName)}Mapper = require('./${moduleName}.mapper');
+
+class ${capitalizeFirstLetter(moduleName)}Service {
+  constructor() {
+    this.repository = new ${capitalizeFirstLetter(moduleName)}Repository();
+  }
+
+  async getAll${capitalizeFirstLetter(moduleName)}s() {
+    const ${moduleName}Models = await this.repository.findAll();
+    return ${moduleName}Models.map(${capitalizeFirstLetter(moduleName)}Mapper.toEntity);
+  }
+
+  async get${capitalizeFirstLetter(moduleName)}ById(id) {
+    const ${moduleName}Model = await this.repository.findById(id);
+    return ${moduleName}Model ? ${capitalizeFirstLetter(moduleName)}Mapper.toEntity(${moduleName}Model) : null;
+  }
+
+  async create${capitalizeFirstLetter(moduleName)}(${moduleName}Data) {
+    const ${moduleName}Model = await this.repository.create(${moduleName}Data);
+    return ${capitalizeFirstLetter(moduleName)}Mapper.toEntity(${moduleName}Model);
+  }
+
+  async update${capitalizeFirstLetter(moduleName)}(id, ${moduleName}Data) {
+    const ${moduleName}Model = await this.repository.update(id, ${moduleName}Data);
+    return ${moduleName}Model ? ${capitalizeFirstLetter(moduleName)}Mapper.toEntity(${moduleName}Model) : null;
+  }
+
+  async delete${capitalizeFirstLetter(moduleName)}(id) {
+    return await this.repository.delete(id);
+  }
+
+  async findByEmail(email) {
+    const ${moduleName}Model = await this.repository.findByEmail(email);
+    return ${moduleName}Model ? ${capitalizeFirstLetter(moduleName)}Mapper.toEntity(${moduleName}Model) : null;
+  }
+}
+
+module.exports = ${capitalizeFirstLetter(moduleName)}Service;`;
+        }
+
+        function generateControllerCode(moduleName) {
+            return `const ${capitalizeFirstLetter(moduleName)}Service = require('./${moduleName}.service');
+
+class ${capitalizeFirstLetter(moduleName)}Controller {
+  constructor() {
+    this.service = new ${capitalizeFirstLetter(moduleName)}Service();
+  }
+
+  async getAll${capitalizeFirstLetter(moduleName)}s(req, res) {
+    try {
+      const ${moduleName}s = await this.service.getAll${capitalizeFirstLetter(moduleName)}s();
+      res.json(${moduleName}s);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  async get${capitalizeFirstLetter(moduleName)}ById(req, res) {
+    try {
+      const ${moduleName} = await this.service.get${capitalizeFirstLetter(moduleName)}ById(req.params.id);
+      if (!${moduleName}) {
+        return res.status(404).json({ error: '${capitalizeFirstLetter(moduleName)} not found' });
+      }
+      res.json(${moduleName});
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  async create${capitalizeFirstLetter(moduleName)}(req, res) {
+    try {
+      const new${capitalizeFirstLetter(moduleName)} = await this.service.create${capitalizeFirstLetter(moduleName)}(req.body);
+      res.status(201).json(new${capitalizeFirstLetter(moduleName)});
+    } catch (error) {
+      res.status(400).json({ error: error.message });
+    }
+  }
+
+  async update${capitalizeFirstLetter(moduleName)}(req, res) {
+    try {
+      const updated${capitalizeFirstLetter(moduleName)} = await this.service.update${capitalizeFirstLetter(moduleName)}(req.params.id, req.body);
+      if (!updated${capitalizeFirstLetter(moduleName)}) {
+        return res.status(404).json({ error: '${capitalizeFirstLetter(moduleName)} not found' });
+      }
+      res.json(updated${capitalizeFirstLetter(moduleName)});
+    } catch (error) {
+      res.status(400).json({ error: error.message });
+    }
+  }
+
+  async delete${capitalizeFirstLetter(moduleName)}(req, res) {
+    try {
+      const result = await this.service.delete${capitalizeFirstLetter(moduleName)}(req.params.id);
+      if (!result) {
+        return res.status(404).json({ error: '${capitalizeFirstLetter(moduleName)} not found' });
+      }
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+}
+
+module.exports = ${capitalizeFirstLetter(moduleName)}Controller;`;
+        }
+
+        function generateMapperCode(moduleName) {
+            return `const ${capitalizeFirstLetter(moduleName)}Entity = require('./${moduleName}.entity');
+
+class ${capitalizeFirstLetter(moduleName)}Mapper {
+  static toModel(entity) {
+    return {
+      _id: entity.id,
+      name: entity.name,
+      email: entity.email,
+      age: entity.age,
+      createdAt: entity.createdAt
+    };
+  }
+
+  static toEntity(model) {
+    return new ${capitalizeFirstLetter(moduleName)}Entity(
+      model._id ? model._id.toString() : null,
+      model.name,
+      model.email,
+      model.age,
+      model.createdAt
+    );
+  }
+}
+
+module.exports = ${capitalizeFirstLetter(moduleName)}Mapper;`;
+        }
+
+        function capitalizeFirstLetter(string) {
+            return string.charAt(0).toUpperCase() + string.slice(1);
+        }
+    </script>
+</body>
+</html>
